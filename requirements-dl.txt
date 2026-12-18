@@ -1,0 +1,5 @@
+# Deep Learning Inference Dependencies (Python 3.9 - 3.12 compatible)
+# Install with: pip install -r requirements-dl.txt
+ultralytics>=8.2.0
+torch>=2.1.0,<2.9.0
+torchvision>=0.16.0

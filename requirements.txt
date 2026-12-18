@@ -1,0 +1,14 @@
+# PlantPatho-Vision Phase 1 Core Dependencies (Python 3.9 - 3.12 compatible)
+streamlit>=1.36.0
+streamlit-image-coordinates>=0.1.6
+opencv-python>=4.9.0,<4.12
+scikit-image>=0.22.0
+scipy>=1.11.0
+numpy>=1.26.0,<2.0
+pillow>=10.0.0
+pandas>=2.1.0
+openpyxl>=3.1.2
+pytest>=8.0.0
+
+# Deep Learning Inference Dependencies (Phase 3):
+# See requirements-dl.txt
