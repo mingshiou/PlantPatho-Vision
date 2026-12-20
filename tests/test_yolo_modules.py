@@ -7,7 +7,12 @@ import math
 import numpy as np
 
 from modules.calibration import calibrate_from_dish, calibrate_from_two_points
-from modules.cfu_counter import WEIGHT_PATH as CFU_WEIGHT, analyze_cfu, get_status as cfu_status
+from modules.cfu_counter import (
+    WEIGHT_PATH as CFU_WEIGHT,
+    analyze_cfu,
+    compute_cfu_per_ml,
+    get_status as cfu_status,
+)
 from modules.halo_meter import WEIGHT_PATH as HALO_WEIGHT, analyze_halo_yolo, get_yolo_status
 from modules.stomata_analyzer import (
     WEIGHT_PATH as STOMATA_WEIGHT,
@@ -41,9 +46,24 @@ def test_cfu_inference_pipeline_runs_cleanly():
     res = analyze_cfu(img, calibration=cal, conf=0.25)
     assert res.raw_box_count >= 0
     assert res.estimated_cfu_count >= res.raw_box_count
-    assert res.dish_area_cm2 is not None and abs(res.dish_area_cm2 - math.pi * 4.5**2) < 1e-3
+    assert res.dish_circle == (320, 320, 280)
     rec = res.to_record("blank_plate")
     assert rec["分析項目"] == "菌落計數 (CFU)"
+    assert rec["原液濃度 (CFU/mL)"] is None
+
+    # Volume + dilution factor -> CFU/mL conversion (e.g., 100 uL of 10^-7)
+    assert abs(compute_cfu_per_ml(120, 100.0, 1e7) - 1.2e10) < 1e-3
+    assert abs(compute_cfu_per_ml(120, 100.0, 200.0) - 2.4e5) < 1e-3
+    assert compute_cfu_per_ml(120, 0.0, 1e7) is None
+
+    res_dil = analyze_cfu(img, calibration=cal, conf=0.25, plated_volume_ul=100.0, dilution_factor=1e7)
+    assert res_dil.plated_volume_ul == 100.0
+    assert res_dil.dilution_factor == 1e7
+    assert res_dil.cfu_per_ml == compute_cfu_per_ml(res_dil.estimated_cfu_count, 100.0, 1e7)
+    rec_dil = res_dil.to_record("dil_plate")
+    assert rec_dil["塗盤體積 (μL)"] == 100.0
+    assert rec_dil["稀釋倍數"] == 1e7
+    assert isinstance(rec_dil["原液濃度 (CFU/mL)"], float)
 
 
 def test_halo_yolo_on_synthetic_plate():

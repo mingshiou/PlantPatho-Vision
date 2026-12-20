@@ -685,6 +685,20 @@ def _show_batch_results_panel(task_key: str, zip_prefix: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+_SUPERSCRIPT_TRANS = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
+
+
+def _format_cfu_per_ml(val: float) -> str:
+    """Format CFU/mL into clean scientific notation for UI metrics."""
+    if val <= 0:
+        return "0 CFU/mL"
+    if val < 1000:
+        return f"{val:.1f} CFU/mL"
+    mant, exp_str = f"{val:.2e}".split("e")
+    sup = str(int(exp_str)).translate(_SUPERSCRIPT_TRANS)
+    return f"{mant} × 10{sup} CFU/mL"
+
+
 def _render_cfu_page() -> None:
     lang = get_lang()
     task_key = "cfu"
@@ -724,7 +738,7 @@ def _render_cfu_page() -> None:
                 tr("cfu_up_batch", lang),
                 lambda: {
                     "dish_mm": st.number_input(tr("batch_dish_mm", lang), 10.0, 300.0, 90.0, 5.0, key="cfu_b_mm"),
-                    "auto_dish": st.checkbox(tr("batch_auto_dish_area", lang), value=True, key="cfu_b_auto"),
+                    "auto_dish": st.checkbox(tr("batch_auto_dish_filter", lang), value=True, key="cfu_b_auto"),
                 },
             )
 
@@ -774,6 +788,50 @@ def _render_cfu_page() -> None:
             key="cfu_p_nums",
             help=tr("cfu_nums_help", lang),
         )
+        with st.expander(tr("cfu_conc_exp", lang), expanded=False):
+            calc_conc = st.checkbox(
+                tr("cfu_calc_conc", lang),
+                value=False,
+                key="cfu_p_calcconc",
+                help=tr("cfu_calc_conc_help", lang),
+            )
+            plated_vol_ul = st.number_input(
+                tr("cfu_vol_ul", lang),
+                min_value=0.1,
+                max_value=50000.0,
+                value=100.0,
+                step=10.0,
+                key="cfu_p_vol",
+                help=tr("cfu_vol_help", lang),
+            )
+            dil_opts = ["serial", "custom"]
+            _sanitize_widget_state("cfu_p_dilmode", dil_opts, "serial")
+            dil_mode = st.radio(
+                tr("cfu_dil_mode", lang),
+                dil_opts,
+                format_func=lambda m: tr(f"cfu_dil_mode_{m}", lang),
+                horizontal=True,
+                key="cfu_p_dilmode",
+            )
+            c_exp, c_cust = st.columns(2)
+            dil_exp = c_exp.number_input(
+                tr("cfu_dil_exp", lang),
+                min_value=0,
+                max_value=15,
+                value=7,
+                step=1,
+                key="cfu_p_dilexp",
+                help=tr("cfu_dil_exp_help", lang),
+            )
+            dil_custom = c_cust.number_input(
+                tr("cfu_dil_custom", lang),
+                min_value=1.0,
+                max_value=1e15,
+                value=200.0,
+                step=10.0,
+                key="cfu_p_dilcust",
+                help=tr("cfu_dil_custom_help", lang),
+            )
         return {
             "conf": conf,
             "iou": iou,
@@ -781,17 +839,36 @@ def _render_cfu_page() -> None:
             "filter_dish": filter_dish,
             "est_merged": est_merged,
             "show_nums": show_nums,
+            "calc_conc": calc_conc,
+            "plated_vol_ul": float(plated_vol_ul),
+            "dil_mode": dil_mode,
+            "dil_exp": int(dil_exp),
+            "dil_custom": float(dil_custom),
         }
 
     with col_right:
         submitted, params = _render_right_sticky_panel(task_key, _cfu_params_form)
 
+    eff_vol = params["plated_vol_ul"] if params["calc_conc"] else None
+    if params["calc_conc"]:
+        if params["dil_mode"] == "serial":
+            eff_dil: Optional[float] = 10.0 ** params["dil_exp"]
+            dil_tag = f"10^-{params['dil_exp']}"
+        else:
+            eff_dil = params["dil_custom"]
+            dil_tag = f"{eff_dil:g}x"
+        conc_desc = f", vol={eff_vol:g}μL, dil={dil_tag}" if lang == "en" else f", 塗盤={eff_vol:g}μL, 稀釋={dil_tag}"
+    else:
+        eff_dil = None
+        dil_tag = ""
+        conc_desc = ""
+
     params_desc = (
         f"conf={params['conf']:.2f}, iou={params['iou']:.2f}, max_det={params['max_det']}, "
-        f"dish_filter={'ON' if params['filter_dish'] else 'OFF'}, merge_est={'ON' if params['est_merged'] else 'OFF'}"
+        f"dish_filter={'ON' if params['filter_dish'] else 'OFF'}, merge_est={'ON' if params['est_merged'] else 'OFF'}{conc_desc}"
         if lang == "en"
         else f"conf={params['conf']:.2f}, iou={params['iou']:.2f}, max_det={params['max_det']}, "
-        f"皿外過濾={'開' if params['filter_dish'] else '關'}, 融合估算={'開' if params['est_merged'] else '關'}"
+        f"皿外過濾={'開' if params['filter_dish'] else '關'}, 融合估算={'開' if params['est_merged'] else '關'}{conc_desc}"
     )
 
     if ws["mode"] == "single":
@@ -809,12 +886,10 @@ def _render_cfu_page() -> None:
                     max_det=params["max_det"],
                     filter_outside_dish=params["filter_dish"],
                     estimate_merged=params["est_merged"],
+                    plated_volume_ul=eff_vol,
+                    dilution_factor=eff_dil,
                 )
-                summary = (
-                    f"CFU: {res.estimated_cfu_count} (Boxes: {res.raw_box_count}, Density: {res.cfu_per_cm2:.1f}/cm2)"
-                    if res.cfu_per_cm2 is not None
-                    else f"CFU: {res.estimated_cfu_count} (Boxes: {res.raw_box_count})"
-                )
+                summary = f"CFU: {res.estimated_cfu_count} (Boxes: {res.raw_box_count})"
                 annotated = draw_cfu_overlay(
                     raw_img,
                     res.detections,
@@ -827,6 +902,7 @@ def _render_cfu_page() -> None:
                     "annotated": annotated,
                     "cal_desc": _format_calibration_desc(cal, lang),
                     "params_desc": params_desc,
+                    "dil_tag": dil_tag,
                 }
                 ws["single_dirty"] = True
 
@@ -841,14 +917,18 @@ def _render_cfu_page() -> None:
             _render_single_image_viewer(ws, task_key, annotated, tr("cfu_legend", lang))
 
             with st.container(border=True):
-                c1, c2, c3, c4 = st.columns(4)
+                c1, c2, c3 = st.columns(3)
                 c1.metric(tr("cfu_m_est", lang), f"{res.estimated_cfu_count}")
                 c2.metric(tr("cfu_m_raw", lang), f"{res.raw_box_count}")
                 c3.metric(tr("cfu_m_merged", lang), f"{res.merged_box_count}")
-                c4.metric(
-                    tr("cfu_m_density", lang),
-                    f"{res.cfu_per_cm2:.2f} /cm²" if res.cfu_per_cm2 is not None else tr("uncalibrated_short", lang),
-                )
+                if res.cfu_per_ml is not None:
+                    dil_show = sres.get("dil_tag") or f"{res.dilution_factor:g}x"
+                    st.metric(
+                        tr("cfu_m_conc", lang),
+                        _format_cfu_per_ml(res.cfu_per_ml),
+                        help=tr("cfu_m_dil_info", lang, vol=res.plated_volume_ul, dil=dil_show),
+                    )
+                    st.caption(tr("cfu_m_dil_info", lang, vol=res.plated_volume_ul, dil=dil_show))
 
                 b1, b2 = st.columns([2.2, 1.3])
                 sample_id = b1.text_input(tr("sample_dilution", lang), value=img_name, key="cfu_sample_id")
@@ -886,6 +966,8 @@ def _render_cfu_page() -> None:
                         max_det=params["max_det"],
                         filter_outside_dish=params["filter_dish"] and batch_cfg["auto_dish"],
                         estimate_merged=params["est_merged"],
+                        plated_volume_ul=eff_vol,
+                        dilution_factor=eff_dil,
                     )
                     annotated = draw_cfu_overlay(
                         img,

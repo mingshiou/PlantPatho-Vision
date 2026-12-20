@@ -53,8 +53,9 @@ class CFUResult:
     median_box_area_px: float
     mean_conf: float
     dish_circle: Optional[Tuple[int, int, int]] = None
-    dish_area_cm2: Optional[float] = None
-    cfu_per_cm2: Optional[float] = None
+    plated_volume_ul: Optional[float] = None
+    dilution_factor: Optional[float] = None
+    cfu_per_ml: Optional[float] = None
 
     def to_record(self, sample_name: str) -> Dict:
         return {
@@ -64,9 +65,23 @@ class CFUResult:
             "估算總菌落數 (CFU)": self.estimated_cfu_count,
             "融合菌落框數": self.merged_box_count,
             "平均信心度": round(self.mean_conf, 3),
-            "培養皿面積 (cm²)": round(self.dish_area_cm2, 2) if self.dish_area_cm2 is not None else None,
-            "菌落密度 (CFU/cm²)": round(self.cfu_per_cm2, 2) if self.cfu_per_cm2 is not None else None,
+            "塗盤體積 (μL)": round(self.plated_volume_ul, 2) if self.plated_volume_ul is not None else None,
+            "稀釋倍數": float(self.dilution_factor) if self.dilution_factor is not None else None,
+            "原液濃度 (CFU/mL)": float(self.cfu_per_ml) if self.cfu_per_ml is not None else None,
         }
+
+
+def compute_cfu_per_ml(
+    colony_count: int,
+    plated_volume_ul: Optional[float],
+    dilution_factor: Optional[float],
+) -> Optional[float]:
+    """Compute stock concentration (CFU/mL) from plate count, plated volume (μL), and dilution factor."""
+    if plated_volume_ul is None or dilution_factor is None:
+        return None
+    if plated_volume_ul <= 0 or dilution_factor <= 0:
+        return None
+    return float(colony_count) * (1000.0 / float(plated_volume_ul)) * float(dilution_factor)
 
 
 def _estimate_merged_count(img_rgb: np.ndarray, x1: int, y1: int, x2: int, y2: int, median_area: float) -> int:
@@ -113,6 +128,8 @@ def analyze_cfu(
     filter_outside_dish: bool = True,
     estimate_merged: bool = True,
     merged_area_ratio: float = 2.5,
+    plated_volume_ul: Optional[float] = None,
+    dilution_factor: Optional[float] = None,
 ) -> CFUResult:
     """Detect and count CFU colonies using YOLOv8n with optional dish filtering & merged estimation."""
     model = load_yolo_model(str(weight_path))
@@ -183,19 +200,11 @@ def analyze_cfu(
         dish_circle=dish_circle,
     )
 
-    if calibration is not None and calibration.is_calibrated and calibration.reference_real_length:
-        # Real dish area in cm² (diameter in mm -> radius in cm)
-        if dish_circle is not None and calibration.unit == "mm":
-            radius_cm = (calibration.reference_real_length / 2.0) / 10.0
-            res.dish_area_cm2 = math.pi * (radius_cm**2)
-            if res.dish_area_cm2 > 0:
-                res.cfu_per_cm2 = total_est / res.dish_area_cm2
-        else:
-            h_img, w_img = img_rgb.shape[:2]
-            area_mm2 = calibration.px2_to_area(float(h_img * w_img))
-            if area_mm2 and calibration.unit == "mm":
-                res.dish_area_cm2 = area_mm2 / 100.0
-                if res.dish_area_cm2 > 0:
-                    res.cfu_per_cm2 = total_est / res.dish_area_cm2
+    if plated_volume_ul is not None and dilution_factor is not None:
+        conc = compute_cfu_per_ml(total_est, plated_volume_ul, dilution_factor)
+        if conc is not None:
+            res.plated_volume_ul = float(plated_volume_ul)
+            res.dilution_factor = float(dilution_factor)
+            res.cfu_per_ml = conc
 
     return res
