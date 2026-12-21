@@ -158,7 +158,7 @@ PlantPatho-Vision/
 | **核心與介面** | `requirements.txt` | `streamlit>=1.36.0`、`streamlit-image-coordinates>=0.1.6`、`opencv-python>=4.9.0,<4.12`、`scikit-image>=0.22.0`、`scipy>=1.11.0`、`numpy>=1.26.0,<2.0`、`pillow>=10.0.0`、`pandas>=2.1.0`、`openpyxl>=3.1.2`、`pytest>=8.0.0` |
 | **深度學習推論** | `requirements-dl.txt` | `ultralytics>=8.2.0`、`torch>=2.1.0,<2.9.0`、`torchvision>=0.16.0` |
 | **標註與訓練工作流** | **Roboflow + Google Colab** | 影像標註後匯出 YOLO 資料集，於 Colab（免費 GPU）微調並下載 `.pt` 權重至 `weights/` |
-| **本機啟動方式** | `run.command` / `run.bat` | 自動建立／啟用 `.venv` 虛擬環境並執行 `streamlit run app.py` |
+| **本機啟動方式** | `run.command` / `run.bat` | 自動建立／啟用 `.venv`、一次安裝 `requirements.txt` + `requirements-dl.txt` 並啟動 `streamlit run app.py` |
 
 ---
 

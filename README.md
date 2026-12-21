@@ -30,9 +30,15 @@
 ## 🚀 安裝與啟動方式
 
 ### 環境需求
-* Python `3.9` – `3.12`
+* Python `3.9` – `3.12`（Windows 安裝時請勾選 **`Add python.exe to PATH`**）
 
-### 1. 下載專案與安裝依賴
+### 方式 A：新手一鍵安裝與啟動（推薦）
+1. 至 GitHub 右上角點 **`<> Code` → `Download ZIP`** 並解壓縮（或 `git clone https://github.com/mingshiou/PlantPatho-Vision.git`）。
+2. **macOS**：對 [`run.command`](run.command) 按右鍵 →「**打開**」（首次使用需通過系統安全性確認，之後直接雙擊即可）；若下載 ZIP 後權限遺失，可在終端機執行一次 `chmod +x run.command`。
+   **Windows**：直接雙擊 [`run.bat`](run.bat)。
+3. 首次執行會自動建立 `.venv` 並一次安裝 `requirements.txt` 與 `requirements-dl.txt`（含 AI 模型推論套件，約需數分鐘並需保持網路連線）；安裝完成後即自動開啟瀏覽器，**之後每次啟動皆可完全離線秒開**。
+
+### 方式 B：終端機手動安裝
 ```bash
 git clone https://github.com/mingshiou/PlantPatho-Vision.git
 cd PlantPatho-Vision
@@ -42,14 +48,8 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install --upgrade pip
 pip install -r requirements.txt
 pip install -r requirements-dl.txt
+streamlit run app.py --server.headless false
 ```
-
-### 2. 啟動應用程式
-* **macOS**：雙擊 [`run.command`](run.command) 或執行：
-  ```bash
-  .venv/bin/streamlit run app.py --server.headless false
-  ```
-* **Windows**：雙擊 [`run.bat`](run.bat) 或在啟動虛擬環境後執行 `streamlit run app.py --server.headless false`。
 
 瀏覽器開啟後將預設進入「**🏠 總覽與使用指南**」，內含 4 步驟 SOP 與拍照取景注意事項；右上側「**⚙️ 設定**」頁可隨時切換 **繁體中文 / English** 及 **Light / Dark** 主題。
 
